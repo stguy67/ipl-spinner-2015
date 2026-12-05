@@ -138,6 +138,15 @@ export function DraftBoard({
         <p className="text-xs font-bold uppercase tracking-[0.25em] text-muted-foreground">
           {done ? "Draft complete" : `${activeTeam?.name ?? ""} on strike`}
         </p>
+        {state.commissionerConfig && (
+          <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
+            <span>Commissioner mod</span>
+            <span>·</span>
+            <span>{state.commissionerConfig.commissionerName}</span>
+            <span>·</span>
+            <span>Priority-weighted spin</span>
+          </div>
+        )}
 
         {!done ? (
           <>
