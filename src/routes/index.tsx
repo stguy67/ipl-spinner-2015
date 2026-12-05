@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { DraftBoard } from "@/components/DraftBoard";
-import { ALL_PLAYERS, FRANCHISES } from "@/data/ipl2015";
+import { ALL_PLAYERS, FRANCHISES, type FranchiseCode } from "@/data/ipl2015";
 import {
   DRAFT_STORAGE_KEY,
   PICKS_PER_TEAM,
@@ -60,6 +60,11 @@ function Index() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [commissionerMode, setCommissionerMode] = useState(false);
+  const [commissionerName, setCommissionerName] = useState("Absarㅤ");
+  const [priorityOrder, setPriorityOrder] = useState<FranchiseCode[]>(FRANCHISES.map((f) => f.code));
+  const [selectedFranchises, setSelectedFranchises] = useState<FranchiseCode[]>(FRANCHISES.map((f) => f.code));
+  const [excludeUnselected, setExcludeUnselected] = useState(true);
 
   useEffect(() => {
     try {
@@ -100,7 +105,19 @@ function Index() {
       names.push(name);
     }
     setError("");
-    setDraft(createInitialDraft(names));
+    const config = commissionerMode
+      ? {
+          commissionerName: commissionerName.trim() || "Commissioner",
+          priorityOrder,
+          selectedFranchises,
+          excludeUnselected,
+        }
+      : undefined;
+    if (config && config.excludeUnselected && config.selectedFranchises.length === 0) {
+      setError("Select at least one franchise for the spinner.");
+      return;
+    }
+    setDraft(createInitialDraft(names, config));
   };
 
   if (draft) {
@@ -192,7 +209,59 @@ function Index() {
           ))}
         </div>
 
-        {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+        <section className="overflow-hidden rounded-2xl border-2 border-foreground bg-card">
+          <button
+            type="button"
+            onClick={() => setCommissionerMode((value) => !value)}
+            className="flex w-full items-center justify-between gap-3 p-4 text-left"
+          >
+            <span>
+              <span className="block text-sm font-bold uppercase tracking-wider">Commissioner mod</span>
+              <span className="mt-1 block text-xs text-muted-foreground">Custom franchise odds and an optional restricted spinner pool</span>
+            </span>
+            <span className={commissionerMode ? "rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground" : "rounded-full bg-muted px-3 py-1 text-xs font-bold"}>
+              {commissionerMode ? "ON" : "OFF"}
+            </span>
+          </button>
+          {commissionerMode && (
+            <div className="space-y-4 border-t-2 border-border p-4">
+              <div>
+                <label className="label" htmlFor="commissioner-name">Commissioner name</label>
+                <input id="commissioner-name" className="field" value={commissionerName} maxLength={24} onChange={(e) => setCommissionerName(e.target.value)} />
+                <p className="mt-1 text-xs text-muted-foreground">Local display label only; this is not account authentication.</p>
+              </div>
+              <div>
+                <p className="label">Preferred franchises · priority order</p>
+                <p className="mb-3 text-xs text-muted-foreground">Move teams up or down. Higher positions receive higher spinner odds.</p>
+                <div className="space-y-2">
+                  {priorityOrder.map((code, idx) => {
+                    const franchise = FRANCHISES.find((f) => f.code === code)!;
+                    const selected = selectedFranchises.includes(code);
+                    return (
+                      <div key={code} className="flex items-center gap-2 rounded-xl border border-border bg-background p-2">
+                        <span className="w-6 text-center text-xs font-bold text-muted-foreground">{idx + 1}</span>
+                        <img src={franchise.logoUrl} alt="" className="h-8 w-8 object-contain" />
+                        <span className="min-w-0 flex-1 truncate text-sm font-bold">{franchise.name}</span>
+                        <button type="button" aria-label={`Move ${franchise.name} up`} disabled={idx === 0} onClick={() => setPriorityOrder((current) => { const next = [...current]; [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]]; return next; })} className="btn-ghost !min-h-8 !px-2">↑</button>
+                        <button type="button" aria-label={`Move ${franchise.name} down`} disabled={idx === priorityOrder.length - 1} onClick={() => setPriorityOrder((current) => { const next = [...current]; [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]]; return next; })} className="btn-ghost !min-h-8 !px-2">↓</button>
+                        <button type="button" onClick={() => setSelectedFranchises((current) => selected ? current.filter((item) => item !== code) : [...current, code])} className={selected ? "btn-primary !min-h-8 !px-2 text-xs" : "btn-ghost !min-h-8 !px-2 text-xs"}>
+                          {selected ? "Included" : "Excluded"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <label className="flex items-start gap-3 rounded-xl bg-muted/60 p-3 text-sm">
+                <input type="checkbox" checked={excludeUnselected} onChange={(e) => setExcludeUnselected(e.target.checked)} className="mt-1" />
+                <span><span className="font-bold">Only spin selected franchises</span><span className="mt-1 block text-xs text-muted-foreground">When off, all eight remain eligible; selected teams still receive priority weighting.</span></span>
+              </label>
+              <p className="text-xs text-muted-foreground">Commissioner settings are shown in this draft and affect only this modded copy. This is a local draft mode, not a hidden multiplayer control.</p>
+            </div>
+          )}
+        </section>
+
+        {error && <p className="text-sm font-medium text-destructive">{error}</p>
 
         <button type="button" className="btn-primary w-full" onClick={startDraft}>
           Start draft
