@@ -48,7 +48,6 @@ function CommissionerPreview() {
       }),
     [search],
   );
-  const pickedPlayers = players.filter((player) => picked.includes(player.id));
 
   const move = (code: FranchiseCode, direction: -1 | 1) => {
     setOrder((current) => {
