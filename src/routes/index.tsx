@@ -1,0 +1,203 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { DraftBoard } from "@/components/DraftBoard";
+import { ALL_PLAYERS, FRANCHISES } from "@/data/ipl2015";
+import {
+  DRAFT_STORAGE_KEY,
+  PICKS_PER_TEAM,
+  createInitialDraft,
+  draftPlayer,
+  hasDuplicateTeamName,
+  isDraftComplete,
+  spinFranchise,
+  type DraftState,
+} from "@/lib/draft";
+
+export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "IPL Spinner 2015 — Draft the 8 IPL 2015 Franchises" },
+      {
+        name: "description",
+        content:
+          "Spin across all 8 authentic IPL 2015 franchises and draft your Playing XI from all 202 verified 2015 squad players.",
+      },
+      { property: "og:title", content: "IPL Spinner 2015 — Draft the 8 IPL 2015 Franchises" },
+      {
+        property: "og:description",
+        content:
+          "Spin across all 8 authentic IPL 2015 franchises and draft your Playing XI from all 202 verified 2015 squad players.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Index,
+});
+
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto min-h-screen max-w-3xl px-4 py-6 sm:py-12">
+      <header className="mb-8 flex items-end justify-between border-b-2 border-foreground pb-4">
+        <a href="/" className="leading-none">
+          <span className="block text-[10px] font-bold uppercase tracking-[0.3em] text-muted-foreground">
+            Cricket Arcade
+          </span>
+          <span className="font-display text-3xl uppercase sm:text-4xl">IPL Spinner 2015</span>
+        </a>
+        <span className="hidden text-xs font-bold uppercase tracking-widest text-muted-foreground sm:block">
+          8 IPL 2015 Franchises
+        </span>
+      </header>
+      {children}
+    </main>
+  );
+}
+
+function Index() {
+  const [playerCount, setPlayerCount] = useState(2);
+  const [teamNames, setTeamNames] = useState(["", "", "", ""]);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState<DraftState | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as DraftState;
+        if (Array.isArray(parsed.teams) && parsed.teams.length >= 2) {
+          setDraft(parsed);
+        }
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (draft) {
+        window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      } else {
+        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [draft, hydrated]);
+
+  const startDraft = () => {
+    const names: string[] = [];
+    for (let i = 0; i < playerCount; i++) {
+      const name = teamNames[i]?.trim() || `Team ${i + 1}`;
+      if (hasDuplicateTeamName(names.map((n) => ({ name: n })), name)) {
+        setError(`Team names must be different ("${name}" is used twice).`);
+        return;
+      }
+      names.push(name);
+    }
+    setError("");
+    setDraft(createInitialDraft(names));
+  };
+
+  if (draft) {
+    const done = isDraftComplete(draft.teams);
+    return (
+      <Shell>
+        <DraftBoard
+          state={draft}
+          onSpin={() => {
+            const next = spinFranchise(draft);
+            if (next) setDraft(next);
+          }}
+          onPickPlayer={(playerId) => {
+            const next = draftPlayer(draft, playerId);
+            if (next) setDraft(next);
+          }}
+          actions={
+            <button
+              type="button"
+              className={done ? "btn-primary min-w-44" : "btn-ghost"}
+              onClick={() => setDraft(null)}
+            >
+              {done ? "New game" : "Quit"}
+            </button>
+          }
+        />
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell>
+      <section className="mb-10">
+        <h1 className="font-display text-5xl uppercase leading-[0.9] sm:text-7xl">
+          Spin.
+          <br />
+          Draft.
+          <br />
+          Dominate.
+        </h1>
+        <p className="mt-4 max-w-md text-muted-foreground">
+          Eight IPL 2015 franchises. {ALL_PLAYERS.length} verified players. Every team spins{" "}
+          {PICKS_PER_TEAM} times — no duplicate players. Play with 2–4 teams.
+        </p>
+        <div className="mt-6 flex -space-x-2 overflow-hidden">
+          {FRANCHISES.map((f) => (
+            <div
+              key={f.code}
+              title={f.name}
+              className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-foreground bg-card p-1 sm:h-11 sm:w-11"
+            >
+              <img src={f.logoUrl} alt={f.name} className="h-full w-full object-contain" />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="space-y-6">
+        <div>
+          <p className="label">Players</p>
+          <div className="grid grid-cols-3 gap-2">
+            {[2, 3, 4].map((count) => (
+              <button
+                key={count}
+                type="button"
+                onClick={() => setPlayerCount(count)}
+                className={playerCount === count ? "btn-primary" : "btn-ghost"}
+              >
+                {count}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">{PICKS_PER_TEAM} players per team</p>
+        </div>
+
+        <div className="space-y-2">
+          <p className="label">Team names</p>
+          {Array.from({ length: playerCount }, (_, idx) => (
+            <input
+              key={idx}
+              className="field"
+              value={teamNames[idx] ?? ""}
+              placeholder={`Team ${idx + 1}`}
+              maxLength={20}
+              onChange={(e) =>
+                setTeamNames((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
+              }
+            />
+          ))}
+        </div>
+
+        {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+
+        <button type="button" className="btn-primary w-full" onClick={startDraft}>
+          Start draft
+        </button>
+      </div>
+    </Shell>
+  );
+}
