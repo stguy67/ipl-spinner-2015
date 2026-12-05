@@ -170,8 +170,19 @@ export function DraftBoard({
         {!landedFranchise && (
           <div className="mt-8 flex flex-wrap justify-center gap-2">
             {!done && (
-              <button type="button" onClick={onSpin} disabled={rolling} className="btn-primary min-w-44">
-                {rolling ? "Spinning…" : "Spin"}
+              <button
+                type="button"
+                onClick={onSpin}
+                disabled={rolling || !canAct || busy}
+                className="btn-primary min-w-44"
+              >
+                {rolling
+                  ? "Spinning…"
+                  : !canAct
+                    ? `Waiting for ${activeTeam?.name ?? "next team"}`
+                    : busy
+                      ? "Spinning…"
+                      : "Spin"}
               </button>
             )}
             {done && summaryPng && (
@@ -213,6 +224,12 @@ export function DraftBoard({
               </span>
             </div>
 
+            {!canAct && (
+              <p className="mb-3 rounded-xl border-2 border-dashed border-border px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {activeTeam?.name ?? "The active team"} is picking…
+              </p>
+            )}
+
             <div className="mb-3 flex flex-col gap-2 sm:flex-row">
               <input
                 type="text"
@@ -246,7 +263,7 @@ export function DraftBoard({
                   <button
                     key={player.id}
                     type="button"
-                    disabled={Boolean(owner)}
+                    disabled={Boolean(owner) || !canAct || busy}
                     onClick={() => onPickPlayer(player.id)}
                     className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-left transition-all ${
                       owner

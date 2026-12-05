@@ -1,0 +1,1 @@
+UPDATE public.ipl2015_squad_players SET role = 'All-rounder' WHERE id = 'kxip-shivam-sharma';

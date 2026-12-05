@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
 import { Copy } from "lucide-react";
 import { DraftBoard } from "@/components/DraftBoard";
 import {
@@ -25,29 +27,69 @@ export function OnlineRoom({ session, initialRoom, onExit }: OnlineRoomProps) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const channelRef = useRef<RealtimeChannel | null>(null);
+  const syncRef = useRef<() => Promise<void>>(async () => {});
+  const [live, setLive] = useState(false);
+
   useEffect(() => {
     let stopped = false;
     let syncing = false;
+    let again = false;
     const sync = async () => {
-      if (syncing) return;
+      if (syncing) {
+        again = true;
+        return;
+      }
       syncing = true;
       try {
-        const next = await getOnlineRoom({ data: session });
-        if (!stopped) {
+        do {
+          again = false;
+          const next = await getOnlineRoom({ data: session });
+          if (stopped) return;
           setRoom(next);
           setError("");
-        }
+        } while (again && !stopped);
       } catch (syncError) {
         if (!stopped) setError(friendlyOnlineError(syncError));
       } finally {
         syncing = false;
       }
     };
+    syncRef.current = sync;
     void sync();
-    const interval = window.setInterval(() => void sync(), 1500);
+
+    // Realtime: every device in the room joins the same broadcast topic. After any
+    // change, the acting device rings it and everyone refetches the authoritative state.
+    let subscribedOnce = false;
+    const channel = supabase
+      .channel(`ipl-room-${session.code}`, { config: { broadcast: { self: false } } })
+      .on("broadcast", { event: "changed" }, () => void sync())
+      .subscribe((status) => {
+        if (stopped) return;
+        setLive(status === "SUBSCRIBED");
+        if (status === "SUBSCRIBED") {
+          if (subscribedOnce) void sync();
+          subscribedOnce = true;
+          // Tell others someone (re)joined, so lobbies update instantly.
+          void channel.send({ type: "broadcast", event: "changed", payload: {} });
+        }
+      });
+    channelRef.current = channel;
+
+    // Safety net for missed broadcasts or sleeping tabs.
+    const interval = window.setInterval(() => void sync(), 5000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void sync();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onVisible);
     return () => {
       stopped = true;
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onVisible);
+      channelRef.current = null;
+      void supabase.removeChannel(channel);
     };
   }, [session]);
 
@@ -57,8 +99,10 @@ export function OnlineRoom({ session, initialRoom, onExit }: OnlineRoomProps) {
       setError("");
       try {
         setRoom(await action());
+        void channelRef.current?.send({ type: "broadcast", event: "changed", payload: {} });
       } catch (actionError) {
         setError(friendlyOnlineError(actionError));
+        void syncRef.current();
       } finally {
         setBusy(false);
       }
@@ -88,7 +132,7 @@ export function OnlineRoom({ session, initialRoom, onExit }: OnlineRoomProps) {
         <p className="text-sm font-bold">You are {myTeam?.name ?? `Team ${room.mySlot + 1}`}</p>
       </div>
       <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-        Live sync
+        {live ? "● Live" : "Reconnecting…"}
       </span>
     </div>
   );
@@ -120,8 +164,23 @@ export function OnlineRoom({ session, initialRoom, onExit }: OnlineRoomProps) {
             <Copy className="h-5 w-5" />
           </button>
           <p className="mt-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            {copied ? "Room code copied" : "Tap to copy room code"}
+            {copied ? "Copied" : "Tap to copy room code"}
           </p>
+          <button
+            type="button"
+            className="btn-ghost mx-auto mt-3"
+            onClick={async () => {
+              const link = `${window.location.origin}/?room=${room.code}`;
+              if (navigator.share) {
+                await navigator.share({ title: "IPL Spinner 2015", text: `Join my draft room ${room.code}`, url: link }).catch(() => {});
+              } else {
+                await navigator.clipboard.writeText(link);
+                setCopied(true);
+              }
+            }}
+          >
+            Share invite link
+          </button>
 
           <div className="mx-auto mt-8 max-w-md space-y-2 text-left">
             {room.teams.map((team, index) => (

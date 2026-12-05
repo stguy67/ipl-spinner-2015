@@ -1,6 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { DraftBoard } from "@/components/DraftBoard";
+import { OnlineRoom } from "@/components/OnlineRoom";
+import { OnlineSetup } from "@/components/OnlineSetup";
+import {
+  ONLINE_SESSION_KEY,
+  type OnlineRoomState,
+  type OnlineSession,
+  type OnlineSessionResult,
+} from "@/lib/online";
 import { ALL_PLAYERS, FRANCHISES } from "@/data/ipl2015";
 import {
   DRAFT_STORAGE_KEY,
@@ -60,6 +68,51 @@ function Index() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [mode, setMode] = useState<"local" | "online">("local");
+  const [inviteCode, setInviteCode] = useState("");
+  const [onlineSession, setOnlineSession] = useState<OnlineSession | null>(null);
+  const [onlineRoom, setOnlineRoom] = useState<OnlineRoomState | undefined>(undefined);
+
+  // Restore an online seat after refresh, and accept invite links (?room=CODE).
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(ONLINE_SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as OnlineSession;
+        if (parsed && typeof parsed.code === "string" && typeof parsed.token === "string") {
+          setOnlineSession(parsed);
+        }
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    const invite = new URLSearchParams(window.location.search).get("room");
+    if (invite) {
+      setMode("online");
+      setInviteCode(invite.toUpperCase().slice(0, 6));
+    }
+  }, []);
+
+  const enterOnline = ({ session, room }: OnlineSessionResult) => {
+    try {
+      window.localStorage.setItem(ONLINE_SESSION_KEY, JSON.stringify(session));
+    } catch {
+      // ignore storage errors
+    }
+    setOnlineRoom(room);
+    setOnlineSession(session);
+  };
+
+  const leaveOnline = () => {
+    try {
+      window.localStorage.removeItem(ONLINE_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setOnlineSession(null);
+    setOnlineRoom(undefined);
+    if (window.location.search) window.history.replaceState(null, "", "/");
+  };
 
   useEffect(() => {
     try {
@@ -102,6 +155,19 @@ function Index() {
     setError("");
     setDraft(createInitialDraft(names));
   };
+
+  if (onlineSession) {
+    return (
+      <Shell>
+        <OnlineRoom
+          key={onlineSession.code}
+          session={onlineSession}
+          {...(onlineRoom ? { initialRoom: onlineRoom } : {})}
+          onExit={leaveOnline}
+        />
+      </Shell>
+    );
+  }
 
   if (draft) {
     const done = isDraftComplete(draft.teams);
@@ -158,6 +224,26 @@ function Index() {
         </div>
       </section>
 
+      <div className="mb-6 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          className={mode === "local" ? "btn-primary" : "btn-ghost"}
+          onClick={() => setMode("local")}
+        >
+          Same device
+        </button>
+        <button
+          type="button"
+          className={mode === "online" ? "btn-primary" : "btn-ghost"}
+          onClick={() => setMode("online")}
+        >
+          Play online
+        </button>
+      </div>
+
+      {mode === "online" ? (
+        <OnlineSetup key={inviteCode} initialCode={inviteCode} onEnter={enterOnline} />
+      ) : (
       <div className="space-y-6">
         <div>
           <p className="label">Players</p>
@@ -198,6 +284,7 @@ function Index() {
           Start draft
         </button>
       </div>
+      )}
     </Shell>
   );
 }

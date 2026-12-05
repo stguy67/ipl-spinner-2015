@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Online rooms: all game rules (turns, spins, picks, duplicates) are enforced in database functions called via server functions; clients only refetch. Why: no device can cheat or desync.
+- Live sync uses a Realtime broadcast "changed" ring per room plus a slow poll fallback; the DB stays the source of truth. Why: anonymous players can't read the locked tables directly.
+- The squad table in the database must mirror `src/data/ipl2015.ts` exactly. Why: server-side pick validation uses it.
