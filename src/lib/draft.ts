@@ -23,11 +23,19 @@ export interface DraftTeam {
   picks: DraftPick[];
 }
 
+export interface CommissionerConfig {
+  commissionerName: string;
+  priorityOrder: FranchiseCode[];
+  selectedFranchises: FranchiseCode[];
+  excludeUnselected: boolean;
+}
+
 export interface DraftState {
   teams: DraftTeam[];
   turn: number;
   spunFranchise: FranchiseCode | null;
   spinCount: number;
+  commissionerConfig?: CommissionerConfig;
 }
 
 export function hasDuplicateTeamName(teams: { name: string }[], name: string): boolean {
@@ -62,12 +70,16 @@ export function getAvailableFranchises(teams: DraftTeam[]): FranchiseCode[] {
   return FRANCHISES.filter((f) => f.players.some((p) => !drafted.has(p.id))).map((f) => f.code);
 }
 
-export function createInitialDraft(teamNames: string[]): DraftState {
+export function createInitialDraft(
+  teamNames: string[],
+  commissionerConfig?: CommissionerConfig,
+): DraftState {
   return {
     teams: teamNames.map((name) => ({ name, picks: [] })),
     turn: 0,
     spunFranchise: null,
     spinCount: 0,
+    ...(commissionerConfig ? { commissionerConfig } : {}),
   };
 }
 
@@ -76,9 +88,31 @@ export function spinFranchise(
   rng: () => number = Math.random,
 ): DraftState | null {
   if (isDraftComplete(state.teams) || state.spunFranchise !== null) return null;
-  const pool = getAvailableFranchises(state.teams);
-  if (pool.length === 0) return null;
-  const chosen = pool[Math.floor(rng() * pool.length)] ?? pool[0];
+  const available = getAvailableFranchises(state.teams);
+  const config = state.commissionerConfig;
+  const eligible = config?.excludeUnselected
+    ? available.filter((code) => config.selectedFranchises.includes(code))
+    : available;
+  if (eligible.length === 0) return null;
+
+  // Priority order is transparent weighting: earlier selected franchises
+  // receive higher odds. Unselected franchises retain a baseline weight
+  // unless the commissioner explicitly excludes them.
+  const weighted = eligible.map((code) => {
+    const rank = config?.priorityOrder.indexOf(code) ?? -1;
+    const weight = rank >= 0 ? config!.priorityOrder.length - rank : 1;
+    return { code, weight: Math.max(1, weight) };
+  });
+  const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0);
+  let ticket = rng() * totalWeight;
+  let chosen = weighted[weighted.length - 1]?.code;
+  for (const item of weighted) {
+    ticket -= item.weight;
+    if (ticket < 0) {
+      chosen = item.code;
+      break;
+    }
+  }
   if (!chosen) return null;
   return {
     ...state,
