@@ -62,7 +62,7 @@ function Index() {
   const [hydrated, setHydrated] = useState(false);
   const [commissionerMode, setCommissionerMode] = useState(false);
   const [commissionerName, setCommissionerName] = useState("Absarㅤ");
-  const [priorityOrder, setPriorityOrder] = useState<FranchiseCode[]>(FRANCHISES.map((f) => f.code));
+  const [priorityOrder, setPriorityOrder] = useState<FranchiseCode[]>(["CSK", "MI", "SRH", "RCB", "RR", "KKR", "DD", "KXIP"]);
   const [selectedFranchises, setSelectedFranchises] = useState<FranchiseCode[]>(FRANCHISES.map((f) => f.code));
   const [excludeUnselected, setExcludeUnselected] = useState(true);
 
