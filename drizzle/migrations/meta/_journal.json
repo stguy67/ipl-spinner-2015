@@ -8,6 +8,20 @@
       "when": 1796457604415,
       "tag": "0000_create_online_ipl_draft_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796458400245,
+      "tag": "0001_fix_shivam_sharma_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796458500000,
+      "tag": "0002_add_online_pick_index",
+      "breakpoints": true
     }
   ]
 }
